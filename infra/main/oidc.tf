@@ -1,15 +1,14 @@
-locals {
-  # Dépôt et branche autorisés à utiliser le rôle
-  github_repo   = "CheikhMbackeDiop/Ndaje"
-  github_branch = "main"
-}
 
 # Fournisseur OIDC : AWS accepte les jetons émis par GitHub Actions
 resource "aws_iam_openid_connect_provider" "github" {
   url            = "https://token.actions.githubusercontent.com"
   client_id_list = ["sts.amazonaws.com"]
 }
-
+locals {
+  # Dépôt et branche autorisés à utiliser le rôle
+  github_repo   = "CheikhMbackeDiop/Ndaje"
+  github_branch = "main"
+}
 # Politique de confiance : qui peut utiliser le rôle
 data "aws_iam_policy_document" "github_trust" {
   statement {
