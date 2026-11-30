@@ -5,8 +5,8 @@ resource "aws_iam_openid_connect_provider" "github" {
   client_id_list = ["sts.amazonaws.com"]
 }
 locals {
-  # Dépôt et branche autorisés à utiliser le rôle
-  github_repo   = "CheikhMbackeDiop/Ndaje"
+  # Dépôt et branche autorisés à utiliser le rôle (avec les identifiants GitHub du compte et du dépôt)
+  github_repo   = "CheikhMbackeDiop@126367706/Ndaje@1433839616"
   github_branch = "main"
 }
 # Politique de confiance : qui peut utiliser le rôle
