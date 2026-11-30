@@ -8,12 +8,12 @@ output "github_actions_role_arn" {
   value       = aws_iam_role.github_actions.arn
 }
 
-output "db_endpoint" {
-  description = "Adresse de la base RDS (accessible uniquement depuis le VPC)"
-  value       = aws_db_instance.main.address
+output "server_instance_id" {
+  description = "Identifiant du serveur, utilisé par SSM"
+  value       = aws_instance.api.id
 }
 
-output "db_password_secret_arn" {
-  description = "ARN du secret contenant le mot de passe de la base"
-  value       = aws_secretsmanager_secret.db_password.arn
+output "server_public_ip" {
+  description = "Adresse publique du serveur (change à chaque redémarrage)"
+  value       = aws_instance.api.public_ip
 }
