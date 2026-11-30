@@ -61,6 +61,7 @@ data "aws_iam_policy_document" "ecr_push" {
       "ecr:PutImage",
       "ecr:BatchGetImage",
       "ecr:GetDownloadUrlForLayer",
+      "ecr:DescribeImages",
     ]
     resources = [aws_ecr_repository.api.arn]
   }
@@ -71,4 +72,33 @@ resource "aws_iam_role_policy" "ecr_push" {
   name   = "ecr-push"
   role   = aws_iam_role.github_actions.id
   policy = data.aws_iam_policy_document.ecr_push.json
+}
+
+# Droits de déploiement : lancer deploy.sh sur le serveur via SSM, puis suivre le résultat
+data "aws_iam_policy_document" "deploy" {
+  # Envoi de la commande, limité au serveur ndaje et au document AWS-RunShellScript
+  statement {
+    sid     = "SsmSendCommand"
+    actions = ["ssm:SendCommand"]
+    resources = [
+      aws_instance.api.arn,
+      "arn:aws:ssm:${var.region}::document/AWS-RunShellScript",
+    ]
+  }
+
+  # Suivi de la commande et lecture de l'état du serveur (actions non limitables à une ressource)
+  statement {
+    sid = "SsmAndEc2Read"
+    actions = [
+      "ssm:GetCommandInvocation",
+      "ec2:DescribeInstances",
+    ]
+    resources = ["*"]
+  }
+}
+
+resource "aws_iam_role_policy" "deploy" {
+  name   = "deploy"
+  role   = aws_iam_role.github_actions.id
+  policy = data.aws_iam_policy_document.deploy.json
 }

@@ -6,6 +6,12 @@ on:
   pull_request:
     branches: ["main"]
 
+env:
+  AWS_REGION: us-east-1
+  AWS_ROLE_ARN: arn:aws:iam::382334305294:role/ndaje-github-actions
+  ECR_REGISTRY: 382334305294.dkr.ecr.us-east-1.amazonaws.com
+  INSTANCE_ID: i-07b6d8d8a978a21a4
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -31,6 +37,96 @@ jobs:
       - name: Build and test
         run: ./mvnw -B verify
 
-      # Construire l'image Docker (sans la pousser pour l'instant)
+      # Vérifier que l'image Docker se construit
       - name: Build Docker image
         run: docker build -t ndaje-api .
+
+  # Mise en ligne : uniquement sur un push vers main, après des tests verts
+  deploy:
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    # id-token : nécessaire pour obtenir le jeton OIDC
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      # Emprunt du rôle ndaje-github-actions par OIDC, sans clé stockée
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ env.AWS_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to ECR
+        uses: aws-actions/amazon-ecr-login@v2
+
+      # Le déploiement échoue clairement si le serveur est arrêté
+      - name: Check server is running
+        run: |
+          STATE=$(aws ec2 describe-instances --instance-ids "$INSTANCE_ID" \
+            --query "Reservations[0].Instances[0].State.Name" --output text)
+          if [ "$STATE" != "running" ]; then
+            echo "::error::Serveur à l'état '$STATE' : le démarrer, puis relancer le workflow."
+            exit 1
+          fi
+
+      # Image taguée avec le hash du commit (tags immuables : pas de nouvel envoi si elle existe déjà)
+      - name: Build and push image
+        run: |
+          IMAGE="$ECR_REGISTRY/ndaje-api:$GITHUB_SHA"
+          if aws ecr describe-images --repository-name ndaje-api --image-ids imageTag="$GITHUB_SHA" > /dev/null 2>&1; then
+            echo "Image $GITHUB_SHA déjà présente dans ECR"
+          else
+            docker build --provenance=false --sbom=false -t "$IMAGE" .
+            docker push "$IMAGE"
+          fi
+
+      # Lancement de deploy.sh sur le serveur via SSM, puis attente du résultat
+      - name: Deploy on server
+        run: |
+          COMMAND_ID=$(aws ssm send-command \
+            --instance-ids "$INSTANCE_ID" \
+            --document-name AWS-RunShellScript \
+            --comment "Deploiement $GITHUB_SHA" \
+            --parameters "commands=['/opt/ndaje/deploy.sh $GITHUB_SHA']" \
+            --query Command.CommandId --output text)
+
+          STATUS=Pending
+          for i in $(seq 1 60); do
+            sleep 10
+            STATUS=$(aws ssm get-command-invocation --command-id "$COMMAND_ID" \
+              --instance-id "$INSTANCE_ID" --query Status --output text 2>/dev/null || echo Pending)
+            case "$STATUS" in
+              Pending|InProgress|Delayed) ;;
+              *) break ;;
+            esac
+          done
+
+          aws ssm get-command-invocation --command-id "$COMMAND_ID" --instance-id "$INSTANCE_ID" \
+            --query "[StandardOutputContent, StandardErrorContent]" --output text || true
+
+          if [ "$STATUS" != "Success" ]; then
+            echo "::error::Déploiement terminé avec le statut '$STATUS'."
+            exit 1
+          fi
+
+      # L'API doit répondre UP dans les 5 minutes
+      - name: Health check
+        run: |
+          IP=$(aws ec2 describe-instances --instance-ids "$INSTANCE_ID" \
+            --query "Reservations[0].Instances[0].PublicIpAddress" --output text)
+          for i in $(seq 1 30); do
+            if curl -fsS "http://$IP:8080/actuator/health" | grep -q '"status":"UP"'; then
+              echo "API en ligne : http://$IP:8080/actuator/health"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::L'API ne répond pas UP sur http://$IP:8080/actuator/health"
+          exit 1
