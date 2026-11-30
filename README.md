@@ -65,10 +65,3 @@ Le dossier `infra/` décrit l'infrastructure AWS avec Terraform :
 ## Déploiement
 
 À chaque push sur `main`, après des tests verts, le pipeline construit l'image, l'envoie dans ECR, puis relance l'API sur le serveur via SSM. Aucune clé AWS ni accès SSH n'est stocké dans GitHub.
-
-## Feuille de route
-
-- [x] v0.1.0 : fondations techniques et déploiement continu
-- [ ] Événements : création, publication, recherche paginée
-- [ ] Sécurité : inscription, connexion, rôles (JWT)
-- [ ] Réservations sans survente (verrou optimiste)
