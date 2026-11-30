@@ -56,6 +56,15 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      # Diagnostic temporaire : afficher les champs du jeton OIDC (pas le jeton lui-même)
+      - name: Show OIDC claims
+        run: |
+          TOKEN=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=sts.amazonaws.com" | jq -r .value)
+          PAYLOAD=$(echo "$TOKEN" | cut -d. -f2 | tr '_-' '/+')
+          while [ $(( ${#PAYLOAD} % 4 )) -ne 0 ]; do PAYLOAD="$PAYLOAD="; done
+          echo "$PAYLOAD" | base64 -d | jq '{iss, aud, sub}'
+
       # Emprunt du rôle ndaje-github-actions par OIDC, sans clé stockée
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
