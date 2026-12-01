@@ -5,9 +5,8 @@ resource "aws_iam_openid_connect_provider" "github" {
   client_id_list = ["sts.amazonaws.com"]
 }
 locals {
-  # Dépôt et branche autorisés à utiliser le rôle (avec les identifiants GitHub du compte et du dépôt)
-  github_repo   = "CheikhMbackeDiop@126367706/Ndaje@1433839616"
-  github_branch = "main"
+  # Dépôt autorisé à utiliser le rôle (avec les identifiants GitHub du compte et du dépôt)
+  github_repo = "CheikhMbackeDiop@126367706/Ndaje@1433839616"
 }
 # Politique de confiance : qui peut utiliser le rôle
 data "aws_iam_policy_document" "github_trust" {
@@ -26,11 +25,11 @@ data "aws_iam_policy_document" "github_trust" {
       values   = ["sts.amazonaws.com"]
     }
 
-    # Jeton émis pour ce dépôt et cette branche uniquement
+    # Jeton émis pour ce dépôt, sur un tag de version uniquement (v0.2.0, v1.0.0...)
     condition {
-      test     = "StringEquals"
+      test     = "StringLike"
       variable = "token.actions.githubusercontent.com:sub"
-      values   = ["repo:${local.github_repo}:ref:refs/heads/${local.github_branch}"]
+      values   = ["repo:${local.github_repo}:ref:refs/tags/v*"]
     }
   }
 }

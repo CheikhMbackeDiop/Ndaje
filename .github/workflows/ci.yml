@@ -3,6 +3,7 @@ name: Ndaje API CI
 on:
   push:
     branches: ["main"]
+    tags: ["v*"]
   pull_request:
     branches: ["main"]
 
@@ -41,10 +42,10 @@ jobs:
       - name: Build Docker image
         run: docker build -t ndaje-api .
 
-  # Mise en ligne : uniquement sur un push vers main, après des tests verts
+  # Mise en ligne : uniquement sur un tag de version (v0.2.0...), après des tests verts
   deploy:
     needs: build
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
 
     # id-token : nécessaire pour obtenir le jeton OIDC
